@@ -2840,7 +2840,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const SIEVE_DATA = [
       { name: '2"', size: 50.0, ret: 0, baseMin: 100, baseMax: 100, subMin: 100, subMax: 100, sgMin: 100, sgMax: 100 },
       { name: '1"', size: 25.0, ret: 450, baseMin: 75, baseMax: 95, subMin: 100, subMax: 100, sgMin: 85, sgMax: 100 },
-      { name: '3/4"', size: 19.0, ret: 600, baseMin: 60, baseMax: 85, subMin: 80, subMax: 100, sgMin: 75, sgMax: 100 },
+      { name: '3/4"', size: 19.0, ret: 600, baseMin: null, baseMax: null, subMin: null, subMax: null, sgMin: null, sgMax: null },
       { name: '3/8"', size: 9.5, ret: 1050, baseMin: 40, baseMax: 75, subMin: 50, subMax: 85, sgMin: 60, sgMax: 100 },
       { name: 'No. 4', size: 4.75, ret: 800, baseMin: 30, baseMax: 60, subMin: 35, subMax: 65, sgMin: 45, sgMax: 100 },
       { name: 'No. 10', size: 2.00, ret: 650, baseMin: 20, baseMax: 45, subMin: 25, subMax: 50, sgMin: 30, sgMax: 95 },
@@ -3115,7 +3115,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
         const lo = targetLayer === 'base' ? s.baseMin : (targetLayer === 'subbase' ? s.subMin : s.sgMin);
         const hi = targetLayer === 'base' ? s.baseMax : (targetLayer === 'subbase' ? s.subMax : s.sgMax);
-        const ok = passPct >= lo - 0.05 && passPct <= hi + 0.05;
+        const noLimit = (lo == null || hi == null);
+        const ok = noLimit ? true : (passPct >= lo - 0.05 && passPct <= hi + 0.05);
         if (!ok) allPass = false;
 
         const cumCell = document.getElementById(`sieveCum_${idx}`);
@@ -3124,16 +3125,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         const chkCell = document.getElementById(`sieveChk_${idx}`);
         if (cumCell) cumCell.textContent = cumPct.toFixed(1) + '%';
         if (passCell) passCell.textContent = passPct.toFixed(1) + '%';
-        if (limCell) limCell.textContent = `${lo}–${hi}%`;
+        if (limCell) limCell.textContent = noLimit ? '— (not in spec)' : `${lo}–${hi}%`;
         if (chkCell) {
-          chkCell.innerHTML = ok
+          chkCell.innerHTML = noLimit ? '<span class="text-slate-400">—</span>' : ok
             ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 eng-term">OK</span>'
             : '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 eng-term">OUT</span>';
         }
 
         curvePts.push({ x: s.size, y: Number(passPct.toFixed(2)), size: s.size, pass: passPct });
-        minLimits.push({ x: s.size, y: lo });
-        maxLimits.push({ x: s.size, y: hi });
+        if (!noLimit) minLimits.push({ x: s.size, y: lo });
+        if (!noLimit) maxLimits.push({ x: s.size, y: hi });
       });
 
       const d10 = interpolateDiameter(curvePts, 10);
@@ -3175,49 +3176,28 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
           type: 'line',
           data: {
             datasets: [
-              {
-                label: 'Sample Gradation (% Passing)',
-                data: curvePts,
-                borderColor: '#2f6db0',
-                backgroundColor: '#2f6db0',
-                borderWidth: 3,
-                pointRadius: 4,
-                tension: 0.2
-              },
-              {
-                label: 'Upper Spec Limit',
-                data: maxLimits,
-                borderColor: '#0f172a',
-                borderDash: [6, 4],
-                borderWidth: 2,
-                pointRadius: 2,
-                fill: false
-              },
-              {
-                label: 'Lower Spec Limit',
-                data: minLimits,
-                borderColor: '#64748b',
-                borderDash: [6, 4],
-                borderWidth: 2,
-                pointRadius: 2,
-                fill: false
-              }
+              { label: 'Sample gradation', data: curvePts, borderColor: '#2f6db0', backgroundColor: '#2f6db0', borderWidth: 3, pointRadius: 4, tension: 0, order: 1 },
+              { label: 'Upper limit', data: maxLimits, borderColor: '#be123c', pointBackgroundColor: '#be123c', borderDash: [6, 4], borderWidth: 2, pointRadius: 2, fill: false, tension: 0, order: 3 },
+              { label: 'Lower limit', data: minLimits, borderColor: '#0f766e', pointBackgroundColor: '#0f766e', backgroundColor: 'rgba(106,163,221,0.16)', borderDash: [6, 4], borderWidth: 2, pointRadius: 2, fill: '-1', tension: 0, order: 3 },
+              { label: 'D10 / D30 / D60', data: [{ x: d10, y: 10 }, { x: d30, y: 30 }, { x: d60, y: 60 }], showLine: false, pointStyle: 'triangle', pointRadius: 7, pointBackgroundColor: '#14305a', borderColor: '#14305a', order: 0 }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            plugins: {
+              legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, font: { size: 11 } } },
+              tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Number(c.parsed.y).toFixed(1)} % @ ${Number(c.parsed.x).toFixed(3)} mm` } }
+            },
             scales: {
               x: {
-                type: 'logarithmic',
-                reverse: true,
-                title: { display: true, text: 'Particle Diameter (mm) — Log Scale' }
+                type: 'logarithmic', reverse: true, min: 0.05, max: 75,
+                title: { display: true, text: 'Sieve opening (mm) \u2014 log scale' },
+                afterBuildTicks: axis => { axis.ticks = SIEVE_DATA.map(s => ({ value: s.size })); },
+                ticks: { autoSkip: false, minRotation: 0, maxRotation: 0, font: { size: 10 }, callback: function (v) { return (Number(v) === 19 && this.chart.width < 520) ? '' : String(Number(v)); } },
+                grid: { color: 'rgba(100,116,139,0.18)' }
               },
-              y: {
-                min: 0,
-                max: 100,
-                title: { display: true, text: 'Percent Passing (%)' }
-              }
+              y: { min: 0, max: 100, title: { display: true, text: 'Percent passing (%)' }, ticks: { stepSize: 10, callback: v => v + '%' } }
             }
           }
         });
